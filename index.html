@@ -148,9 +148,21 @@
   #status.warn { color: var(--warn); }
   .keys { color: var(--muted); font-size: 11px; }
   #sink, #vid { position: fixed; left: -8000px; top: 0; width: 2px; height: 2px; }
-.credit { flex: none; margin: 0; padding: 6px 12px 8px; text-align: center; font-size: 12px; color: var(--muted); background: #14161a; }
+.credit { flex: none; margin: 0; padding: 6px 12px 8px; text-align: center; font-size: 12px; color: var(--muted); background: #14161a; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .credit a:hover { color: var(--accent); }
+.credit-mark { display: inline-flex; text-decoration: none; }
+.credit-mark span {
+  display: block;
+  height: 22px;
+  aspect-ratio: 1702 / 1844;
+  background-color: #fff;
+  -webkit-mask: url("/images/griffin.svg") center / contain no-repeat;
+  mask: url("/images/griffin.svg") center / contain no-repeat;
+  transition: background-color 0.3s ease;
+}
+.credit-mark:hover span,
+.credit-mark:focus-visible span { background-color: var(--accent); }
 @media (max-width: 760px) {
   html, body { height: auto; }
   body { overflow: auto; min-height: 100dvh; }
@@ -238,7 +250,7 @@
   <span class="keys">Space original · R seed · S PNG · ⌘Z undo</span>
   <span id="status" role="status"></span>
 </footer>
-<p class="credit">Made by Przemek Sakrajda · <a href="https://zecer.zone/notes/glitch-on-purpose/" target="_blank" rel="noopener">About this tool</a></p>
+<p class="credit"><a class="credit-mark" href="https://zecer.zone/" aria-label="zecer.zone"><span aria-hidden="true"></span></a>Made by Przemek Sakrajda · <a href="https://zecer.zone/notes/glitch-on-purpose/" target="_blank" rel="noopener">About this tool</a></p>
 <canvas id="sink" width="2" height="2"></canvas>
 <video id="vid" muted playsinline loop></video>
 <script>
