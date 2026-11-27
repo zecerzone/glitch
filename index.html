@@ -148,6 +148,18 @@
   #status.warn { color: var(--warn); }
   .keys { color: var(--muted); font-size: 11px; }
   #sink, #vid { position: fixed; left: -8000px; top: 0; width: 2px; height: 2px; }
+.credit { flex: none; margin: 0; padding: 6px 12px 8px; text-align: center; font-size: 12px; color: var(--muted); background: #14161a; }
+.credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.credit a:hover { color: var(--accent); }
+@media (max-width: 760px) {
+  html, body { height: auto; }
+  body { overflow: auto; min-height: 100dvh; }
+  .main { flex-direction: column; flex: none; }
+  .preview { flex: none; height: 60vh; min-height: 280px; padding: 10px; }
+  #view { max-height: calc(60vh - 20px); }
+  .side { width: auto; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  footer { gap: 6px; }
+}
 </style>
 </head>
 <body>
@@ -226,6 +238,7 @@
   <span class="keys">Space original · R seed · S PNG · ⌘Z undo</span>
   <span id="status" role="status"></span>
 </footer>
+<p class="credit">Made by Przemek Sakrajda · <a href="https://zecer.zone/notes/glitch-on-purpose/" target="_blank" rel="noopener">About this tool</a></p>
 <canvas id="sink" width="2" height="2"></canvas>
 <video id="vid" muted playsinline loop></video>
 <script>
