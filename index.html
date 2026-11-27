@@ -608,7 +608,15 @@
         if (layer.id === 'panel') {
           if (saved.params.blocks === undefined) layer.params.blocks = 1;
           if (saved.params.blocksData === undefined) delete layer.params.blocksData;
-          else layer.params.blocksData = cloneValue(saved.params.blocksData);
+          else {
+            layer.params.blocksData = cloneValue(saved.params.blocksData);
+            var storedBlocks = layer.params.blocksData;
+            if (Array.isArray(storedBlocks)) {
+              for (var bi = 0; bi < storedBlocks.length; bi++) {
+                if (storedBlocks[bi] && storedBlocks[bi].opacity == null) storedBlocks[bi].opacity = 1;
+              }
+            }
+          }
         }
       }
       next.push(layer);
@@ -1242,7 +1250,7 @@
     var modes = new Int32Array(3);
     var alphas = new Float32Array(3);
     var n = 0;
-    function push(b, useOpacity) {
+    function push(b) {
       var c = hexToRgb01(b.color);
       rects[n * 4] = b.x;
       rects[n * 4 + 1] = b.y;
@@ -1252,17 +1260,17 @@
       colors[n * 3 + 1] = c[1];
       colors[n * 3 + 2] = c[2];
       modes[n] = BLEND_INDEX[b.blend] || 0;
-      alphas[n] = useOpacity ? clamp(b.opacity == null ? 1 : b.opacity, 0, 1) : 1;
+      alphas[n] = clamp(b.opacity == null ? 1 : b.opacity, 0, 1);
       n++;
     }
-    for (var i = 1; i < count; i++) push(readPanelBlock(layer, i), true);
+    for (var i = 1; i < count; i++) push(readPanelBlock(layer, i));
     var hand = readPanelBlock(layer, 0);
     hand.x = t.x;
     hand.y = t.y;
     hand.w = t.w;
     hand.color = t.color;
     hand.blend = t.blend;
-    push(hand, count > 1);
+    push(hand);
     return { count: n, rects: rects, colors: colors, modes: modes, alphas: alphas };
   }
 
@@ -2534,7 +2542,7 @@
       bindRange(host, 'Width', 0.02, 1, 0.01, block.w, pct, function (v) { edit({ w: v }); });
       if (count === 1) bindRange(host, 'Height', 0.02, 1, 0.01, p.h, pct, function (v) { p.h = v; });
       bindColor(host, block.color, function (v) { edit({ color: v }); });
-      if (count > 1) bindRange(host, 'Opacity', 0, 1, 0.01, block.opacity, pct, function (v) { edit({ opacity: v }); });
+      bindRange(host, 'Opacity', 0, 1, 0.01, block.opacity, pct, function (v) { edit({ opacity: v }); });
       bindBlend(host, block.blend, function (v) { edit({ blend: v }); });
     }
     paint();
