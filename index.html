@@ -122,7 +122,8 @@
     margin-bottom: 8px;
     padding: 6px 8px;
   }
-  .layer.dragging { opacity: 0.55; }
+  .layer.dragging { opacity: 0.92; z-index: 30; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4); }
+  .layer.placeholder { border-style: dashed; background: transparent; pointer-events: none; }
   .layer-h { display: flex; align-items: center; gap: 6px; }
   .layer-h .name { flex: 1; display: flex; align-items: center; gap: 6px; }
   .handle {
@@ -134,6 +135,17 @@
     color: var(--muted);
     letter-spacing: -1px;
   }
+  .nudges { display: flex; flex-direction: column; }
+  .nudge {
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    padding: 0 3px;
+    line-height: 1.1;
+    font-size: 11px;
+    min-height: 0;
+  }
+  .nudge:hover:not(:disabled) { color: var(--text); }
   .anim { color: var(--muted); display: flex; align-items: center; gap: 4px; font-size: 12px; }
   .body { margin-top: 6px; }
   .layer:not(.on):not(.texture) .body { display: none; }
@@ -2338,6 +2350,23 @@
       animLab.appendChild(anim);
       animLab.appendChild(document.createTextNode('Animate'));
       head.appendChild(handle);
+      var nudges = document.createElement('span');
+      nudges.className = 'nudges';
+      var upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'nudge up';
+      upBtn.textContent = '↑';
+      upBtn.setAttribute('aria-label', 'Move up');
+      var downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'nudge down';
+      downBtn.textContent = '↓';
+      downBtn.setAttribute('aria-label', 'Move down');
+      upBtn.addEventListener('click', function () { shiftCard(card, -1); });
+      downBtn.addEventListener('click', function () { shiftCard(card, 1); });
+      nudges.appendChild(upBtn);
+      nudges.appendChild(downBtn);
+      head.appendChild(nudges);
       head.appendChild(name);
       head.appendChild(animLab);
       card.appendChild(head);
@@ -2413,6 +2442,7 @@
       wireDrag(handle, card);
       stackEl.appendChild(card);
     });
+    refreshNudges();
   }
   function fieldRow(label, input, valueEl) {
     var row = document.createElement('div');
@@ -2579,34 +2609,141 @@
     }
     paint();
   }
+  var dragLive = false;
+  function refreshNudges() {
+    var cards = [];
+    var kids = stackEl.children;
+    for (var i = 0; i < kids.length; i++) {
+      if (!kids[i].classList.contains('placeholder')) cards.push(kids[i]);
+    }
+    for (var j = 0; j < cards.length; j++) {
+      var up = cards[j].querySelector('.nudge.up');
+      var down = cards[j].querySelector('.nudge.down');
+      if (up) up.disabled = j === 0;
+      if (down) down.disabled = j === cards.length - 1;
+    }
+  }
+  function shiftCard(card, dir) {
+    if (dragLive) return;
+    var sib = dir < 0 ? card.previousElementSibling : card.nextElementSibling;
+    if (!sib || sib.classList.contains('placeholder')) return;
+    var before = snapshot();
+    if (dir < 0) stackEl.insertBefore(card, sib);
+    else if (sib.nextSibling) stackEl.insertBefore(card, sib.nextSibling);
+    else stackEl.appendChild(card);
+    syncOrderFromDOM();
+    if (before !== snapshot()) pushSnapshot(before);
+    requestRender();
+    refreshNudges();
+  }
   function wireDrag(handle, card) {
     handle.addEventListener('pointerdown', function (e) {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || dragLive) return;
       e.preventDefault();
+      dragLive = true;
       var before = snapshot();
-      handle.setPointerCapture(e.pointerId);
+      var origin = card.getBoundingClientRect();
+      var grabX = e.clientX - origin.left;
+      var grabY = e.clientY - origin.top;
+      var pointerId = e.pointerId;
+      var placeholder = document.createElement('div');
+      placeholder.className = 'layer placeholder';
+      placeholder.dataset.id = card.dataset.id;
+      placeholder.style.height = origin.height + 'px';
+      placeholder.setAttribute('aria-hidden', 'true');
+      card.parentNode.insertBefore(placeholder, card);
       card.classList.add('dragging');
-      function move(ev) {
-        var cards = Array.prototype.slice.call(stackEl.children);
-        var after = null;
-        for (var i = 0; i < cards.length; i++) {
-          if (cards[i] === card) continue;
-          var r = cards[i].getBoundingClientRect();
-          if (ev.clientY < r.top + r.height / 2) { after = cards[i]; break; }
+      card.style.position = 'fixed';
+      card.style.left = origin.left + 'px';
+      card.style.top = origin.top + 'px';
+      card.style.width = origin.width + 'px';
+      card.style.margin = '0';
+      card.style.pointerEvents = 'none';
+      document.body.appendChild(card);
+      var anchorY = e.clientY;
+      var lastDir = 0;
+      var lastSwapAt = 0;
+      var lastX = e.clientX;
+      var lastY = e.clientY;
+      var alive = true;
+      var side = stackEl.parentElement;
+      function follow(clientX, clientY) {
+        card.style.left = (clientX - grabX) + 'px';
+        card.style.top = (clientY - grabY) + 'px';
+        var box = side.getBoundingClientRect();
+        var edge = 48;
+        var prevScroll = side.scrollTop;
+        if (clientY < box.top + edge) side.scrollTop -= Math.max(4, Math.ceil((box.top + edge - clientY) / 3));
+        else if (clientY > box.bottom - edge) side.scrollTop += Math.max(4, Math.ceil((clientY - (box.bottom - edge)) / 3));
+        var scrolled = side.scrollTop !== prevScroll;
+        var prev = placeholder.previousElementSibling;
+        var next = placeholder.nextElementSibling;
+        var now = performance.now();
+        var changed = false;
+        var nextH = next ? next.getBoundingClientRect().height : 0;
+        var prevH = prev ? prev.getBoundingClientRect().height : 0;
+        var downNeed = Math.min(nextH / 2, 24);
+        var upNeed = Math.min(prevH / 2, 24);
+        var scrollDown = scrolled && clientY > box.bottom - edge && now - lastSwapAt > 90;
+        var scrollUp = scrolled && clientY < box.top + edge && now - lastSwapAt > 90;
+        if (next && (lastDir >= 0 || clientY > anchorY + 16) && (clientY > anchorY + downNeed || scrollDown)) {
+          var after = next.nextSibling;
+          if (after) stackEl.insertBefore(placeholder, after);
+          else stackEl.appendChild(placeholder);
+          lastDir = 1;
+          anchorY = clientY;
+          lastSwapAt = now;
+          changed = true;
+        } else if (prev && (lastDir <= 0 || clientY < anchorY - 16) && (clientY < anchorY - upNeed || scrollUp)) {
+          stackEl.insertBefore(placeholder, prev);
+          lastDir = -1;
+          anchorY = clientY;
+          lastSwapAt = now;
+          changed = true;
         }
-        if (after) stackEl.insertBefore(card, after);
-        else stackEl.appendChild(card);
+        if (changed) {
+          syncOrderFromDOM();
+          requestRender();
+          refreshNudges();
+        }
       }
-      function up() {
+      function move(ev) {
+        if (!alive || ev.pointerId !== pointerId) return;
+        ev.preventDefault();
+        lastX = ev.clientX;
+        lastY = ev.clientY;
+        follow(lastX, lastY);
+      }
+      function end(ev) {
+        if (!alive || (ev && ev.pointerId !== pointerId)) return;
+        alive = false;
+        dragLive = false;
+        document.removeEventListener('pointermove', move, true);
+        document.removeEventListener('pointerup', end, true);
+        document.removeEventListener('pointercancel', end, true);
         card.classList.remove('dragging');
-        handle.removeEventListener('pointermove', move);
-        handle.removeEventListener('pointerup', up);
+        card.style.position = '';
+        card.style.left = '';
+        card.style.top = '';
+        card.style.width = '';
+        card.style.margin = '';
+        card.style.pointerEvents = '';
+        if (placeholder.parentNode) placeholder.parentNode.insertBefore(card, placeholder);
+        placeholder.remove();
         syncOrderFromDOM();
         if (before !== snapshot()) pushSnapshot(before);
         requestRender();
+        refreshNudges();
       }
-      handle.addEventListener('pointermove', move);
-      handle.addEventListener('pointerup', up);
+      document.addEventListener('pointermove', move, true);
+      document.addEventListener('pointerup', end, true);
+      document.addEventListener('pointercancel', end, true);
+      function tick() {
+        if (!alive) return;
+        follow(lastX, lastY);
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
     });
   }
   function syncOrderFromDOM() {
