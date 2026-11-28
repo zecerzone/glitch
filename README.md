@@ -35,3 +35,7 @@ Up to four texture slots. Load a PNG or JPEG, then set blend mode, opacity, and 
 - Export a PNG or JPEG (optional centre square crop), a looping GIF, or a silent MP4. Files are generated fresh and do not carry camera metadata.
 
 Hold Space, or the Original button, to see the untouched image. Undo and redo cover slider and layer-order changes. R randomises the seed. S saves a PNG.
+
+## Licence
+
+MIT – see [LICENSE](LICENSE).
