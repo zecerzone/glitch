@@ -32,7 +32,7 @@ Up to four texture slots. Load a PNG or JPEG, then set blend mode, opacity, and 
 - Set a seed, Randomise it, or Surprise me.
 - Animate selected layers on a seamless loop (1–6 seconds, 10–30 fps).
 - Save and load named presets in this browser, or export and import a preset as JSON. Textures are stored by file name only.
-- Export a PNG or JPEG (optional centre square crop), a looping GIF, or a silent MP4. Files are generated fresh and do not carry camera metadata.
+- Export a PNG or JPEG, a looping GIF, or a silent MP4 (an optional square crop applies to all of them; a video exports at its full length, up to 3 minutes). Files are generated fresh and do not carry camera metadata.
 
 Hold Space, or the Original button, to see the untouched image. Undo and redo cover slider and layer-order changes. R randomises the seed. S saves a PNG.
 

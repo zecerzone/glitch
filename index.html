@@ -1802,6 +1802,17 @@
     c.getContext('2d').drawImage(src, sx, sy, side, side, 0, 0, side, side);
     return c;
   }
+  function squareImageData(img) {
+    if (!state.crop.square) return img;
+    var c = applySquare(img);
+    return c.getContext('2d').getImageData(0, 0, c.width, c.height);
+  }
+  function videoExportFrames() {
+    if (state.kind !== 'video') return frameCount();
+    var dur = video.duration;
+    if (!isFinite(dur) || dur <= 0) return frameCount();
+    return Math.max(1, Math.round(Math.min(dur, 180) * state.fps));
+  }
   function fullSize() {
     return capSize(state.mediaW, state.mediaH);
   }
@@ -2155,11 +2166,11 @@
         setStatus('GIF ' + (i + 1) + '/' + n);
         await new Promise(function (r) { requestAnimationFrame(r); });
         var usePrev = dm && hasPrev;
-        var img = await renderExportImage(gw, gh, i, usePrev, dm);
+        var img = squareImageData(await renderExportImage(gw, gh, i, usePrev, dm));
         if (dm) hasPrev = true;
         var palette = quantize(img);
         var lut = buildLUT(palette);
-        frames.push({ width: gw, height: gh, palette: palette, indices: indexFrame(img, lut, palette) });
+        frames.push({ width: img.width, height: img.height, palette: palette, indices: indexFrame(img, lut, palette) });
       }
       var delay = Math.max(2, Math.round(100 / state.fps));
       var blob = buildGif(frames, delay);
@@ -2200,15 +2211,15 @@
     if (state.kind === 'video') video.pause();
     try {
       var targetW = 1080;
+      if (state.crop.square && state.mediaW > state.mediaH) targetW = Math.round(1080 * state.mediaW / state.mediaH);
       var size = capSize(targetW, Math.max(2, Math.round(targetW * state.mediaH / state.mediaW)));
       var w = size.w - (size.w % 2);
       var h = size.h - (size.h % 2);
       if (w < 2) w = 2;
       if (h < 2) h = 2;
-      var n = frameCount();
+      var n = videoExportFrames();
       var dm = datamoshOn();
       var vary = state.kind === 'video' || animationActive() || dm;
-      var cached = [];
       hasPrev = false;
       if (dm && vary) {
         for (var pre = 0; pre < n; pre++) {
@@ -2217,17 +2228,11 @@
           hasPrev = true;
         }
       }
-      var count = vary ? n : 1;
-      for (var i = 0; i < count; i++) {
-        setStatus('Rendering ' + (i + 1) + '/' + count);
-        await new Promise(function (r) { requestAnimationFrame(r); });
-        var img = await renderExportImage(w, h, vary ? i : 0, dm && hasPrev, dm);
-        if (dm) hasPrev = true;
-        cached.push(img);
-      }
-      sink.width = w;
-      sink.height = h;
-      sinkCtx.putImageData(cached[0], 0, 0);
+      var first = squareImageData(await renderExportImage(w, h, 0, dm && hasPrev, dm));
+      if (dm) hasPrev = true;
+      sink.width = first.width;
+      sink.height = first.height;
+      sinkCtx.putImageData(first, 0, 0);
       var mime = recorderMime();
       var stream = sink.captureStream(0);
       var track = stream.getVideoTracks()[0];
@@ -2240,11 +2245,18 @@
       var chunks = [];
       rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
       var stopped = new Promise(function (resolve) { rec.onstop = resolve; });
-      setStatus('Recording…');
+      var canPause = typeof rec.pause === 'function' && typeof rec.resume === 'function';
       rec.start();
       var frameMs = 1000 / state.fps;
       for (var f = 0; f < n; f++) {
-        var imgf = cached[vary ? f : 0];
+        setStatus('Recording ' + (f + 1) + '/' + n);
+        var imgf = first;
+        if (f > 0 && vary) {
+          if (canPause && rec.state === 'recording') rec.pause();
+          imgf = squareImageData(await renderExportImage(w, h, f, dm && hasPrev, dm));
+          if (dm) hasPrev = true;
+          if (canPause && rec.state === 'paused') rec.resume();
+        }
         sinkCtx.putImageData(imgf, 0, 0);
         if (track && track.requestFrame) track.requestFrame();
         await new Promise(function (r) { setTimeout(r, frameMs); });
@@ -2259,7 +2271,6 @@
       if (!blob.size) throw new Error('Empty recording');
       downloadBlob(blob, ext);
       setStatus((ext === 'mp4' ? 'MP4 ' : 'WebM ') + (blob.size / (1024 * 1024)).toFixed(1) + ' MB');
-      cached = [];
     } catch (err) {
       setStatus(err.message || 'Video export failed', true);
     } finally {
