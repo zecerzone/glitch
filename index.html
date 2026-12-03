@@ -107,6 +107,7 @@
   .field { display: grid; grid-template-columns: 72px 1fr auto; gap: 6px; align-items: center; }
   .field span, .muted { color: var(--muted); }
   input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .field:has(#loopInput:disabled) { opacity: 0.45; }
   input[type="number"], input[type="text"], select {
     background: #121318;
     border: 1px solid var(--line);
@@ -1811,7 +1812,10 @@
     if (state.kind !== 'video') return frameCount();
     var dur = video.duration;
     if (!isFinite(dur) || dur <= 0) return frameCount();
-    return Math.max(1, Math.round(Math.min(dur, 180) * state.fps));
+    return Math.max(1, Math.round(Math.min(dur, 120) * state.fps));
+  }
+  function videoExportClipped() {
+    return state.kind === 'video' && isFinite(video.duration) && video.duration > 120;
   }
   function fullSize() {
     return capSize(state.mediaW, state.mediaH);
@@ -2218,12 +2222,13 @@
       if (w < 2) w = 2;
       if (h < 2) h = 2;
       var n = videoExportFrames();
+      var clipNote = videoExportClipped() ? ' · first 120 s' : '';
       var dm = datamoshOn();
       var vary = state.kind === 'video' || animationActive() || dm;
       hasPrev = false;
       if (dm && vary) {
         for (var pre = 0; pre < n; pre++) {
-          setStatus('Datamosh pre-roll ' + (pre + 1) + '/' + n);
+          setStatus('Datamosh pre-roll ' + (pre + 1) + '/' + n + clipNote);
           await renderExportImage(w, h, pre, hasPrev, true);
           hasPrev = true;
         }
@@ -2249,7 +2254,7 @@
       rec.start();
       var frameMs = 1000 / state.fps;
       for (var f = 0; f < n; f++) {
-        setStatus('Recording ' + (f + 1) + '/' + n);
+        setStatus('Recording ' + (f + 1) + '/' + n + clipNote);
         var imgf = first;
         if (f > 0 && vary) {
           if (canPause && rec.state === 'recording') rec.pause();
@@ -2270,7 +2275,7 @@
       var blob = new Blob(chunks, { type: outType });
       if (!blob.size) throw new Error('Empty recording');
       downloadBlob(blob, ext);
-      setStatus((ext === 'mp4' ? 'MP4 ' : 'WebM ') + (blob.size / (1024 * 1024)).toFixed(1) + ' MB');
+      setStatus((ext === 'mp4' ? 'MP4 ' : 'WebM ') + (blob.size / (1024 * 1024)).toFixed(1) + ' MB' + clipNote);
     } catch (err) {
       setStatus(err.message || 'Video export failed', true);
     } finally {
@@ -2304,6 +2309,7 @@
   function syncGlobals() {
     seedInput.value = String(state.seed >>> 0);
     loopInput.value = String(state.loopLength);
+    loopInput.disabled = state.kind === 'video';
     fpsInput.value = String(state.fps);
     loopVal.textContent = Number(state.loopLength).toFixed(1) + 's';
     fpsVal.textContent = String(state.fps);
