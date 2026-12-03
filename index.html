@@ -1679,16 +1679,27 @@
     return new Promise(function (resolve) {
       if (!video || !isFinite(video.duration)) { resolve(); return; }
       if (Math.abs(video.currentTime - t) < 0.001) { resolve(); return; }
-      function onSeek() {
+      var seeked = false;
+      var painted = typeof video.requestVideoFrameCallback !== 'function';
+      var done = false;
+      var timer = null;
+      function finish() {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
         video.removeEventListener('seeked', onSeek);
         resolve();
       }
+      function check() { if (seeked && painted) finish(); }
+      function onSeek() {
+        seeked = true;
+        if (!painted) timer = setTimeout(finish, 1000);
+        check();
+      }
+      if (!painted) video.requestVideoFrameCallback(function () { painted = true; check(); });
       video.addEventListener('seeked', onSeek);
       try { video.currentTime = t; }
-      catch (e) {
-        video.removeEventListener('seeked', onSeek);
-        resolve();
-      }
+      catch (e) { finish(); }
     });
   }
 
