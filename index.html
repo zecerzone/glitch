@@ -273,6 +273,7 @@
 <p class="credit"><a class="credit-mark" href="https://zecer.zone/" aria-label="zecer.zone"><span aria-hidden="true"></span></a>Made by Przemek Sakrajda · <a href="https://zecer.zone/notes/glitch-on-purpose/" target="_blank" rel="noopener">About this tool</a></p>
 <canvas id="sink" width="2" height="2"></canvas>
 <video id="vid" muted playsinline loop></video>
+<script src="mp4-muxer.js?v=20261203"></script>
 <script>
 'use strict';
 (function () {
@@ -2203,6 +2204,18 @@
     return '';
   }
 
+  async function pickAvcCodec(w, h, fps) {
+    if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined' || typeof Mp4Muxer === 'undefined') return '';
+    var list = ['avc1.640028', 'avc1.4d0028', 'avc1.42002a', 'avc1.640033'];
+    for (var i = 0; i < list.length; i++) {
+      try {
+        var r = await VideoEncoder.isConfigSupported({ codec: list[i], width: w, height: h, bitrate: 8000000, framerate: fps });
+        if (r && r.supported) return list[i];
+      } catch (e) {}
+    }
+    return '';
+  }
+
   async function exportMp4() {
     if (!state.kind || state.busy || !gl) return;
     if (typeof MediaRecorder === 'undefined' || !sink.captureStream) {
@@ -2238,6 +2251,45 @@
       sink.width = first.width;
       sink.height = first.height;
       sinkCtx.putImageData(first, 0, 0);
+      var avc = await pickAvcCodec(sink.width, sink.height, state.fps);
+      if (avc) {
+        var muxer = new Mp4Muxer.Muxer({
+          target: new Mp4Muxer.ArrayBufferTarget(),
+          video: { codec: 'avc', width: sink.width, height: sink.height, frameRate: state.fps },
+          fastStart: 'in-memory'
+        });
+        var encErr = null;
+        var enc = new VideoEncoder({
+          output: function (chunk, meta) { muxer.addVideoChunk(chunk, meta); },
+          error: function (e) { encErr = e; }
+        });
+        enc.configure({ codec: avc, width: sink.width, height: sink.height, bitrate: 8000000, framerate: state.fps });
+        var usPerFrame = 1000000 / state.fps;
+        var gop = Math.max(1, state.fps * 2);
+        for (var g = 0; g < n; g++) {
+          setStatus('Encoding ' + (g + 1) + '/' + n);
+          var imgg = first;
+          if (g > 0 && vary) {
+            imgg = squareImageData(await renderExportImage(w, h, g, dm && hasPrev, dm));
+            if (dm) hasPrev = true;
+          }
+          sinkCtx.putImageData(imgg, 0, 0);
+          var vf = new VideoFrame(sink, { timestamp: Math.round(g * usPerFrame), duration: Math.round(usPerFrame) });
+          enc.encode(vf, { keyFrame: g % gop === 0 });
+          vf.close();
+          while (enc.encodeQueueSize > 4 && !encErr) await new Promise(function (r) { setTimeout(r, 5); });
+          if (encErr) throw encErr;
+        }
+        await enc.flush();
+        enc.close();
+        if (encErr) throw encErr;
+        muxer.finalize();
+        var mp4 = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+        if (!mp4.size) throw new Error('Empty recording');
+        downloadBlob(mp4, 'mp4');
+        setStatus('MP4 ' + (mp4.size / (1024 * 1024)).toFixed(1) + ' MB' + clipNote);
+        return;
+      }
       var mime = recorderMime();
       var stream = sink.captureStream(0);
       var track = stream.getVideoTracks()[0];
