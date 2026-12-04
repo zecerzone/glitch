@@ -2284,8 +2284,17 @@
             imgg = squareImageData(await renderExportImage(w, h, g, dm && hasPrev, dm));
             if (dm) hasPrev = true;
           }
-          sinkCtx.putImageData(imgg, 0, 0);
-          var vf = new VideoFrame(sink, { timestamp: Math.round(g * usPerFrame), duration: Math.round(usPerFrame) });
+          var ts = Math.round(g * usPerFrame);
+          var vf = null;
+          try {
+            vf = new VideoFrame(imgg.data, { format: 'RGBA', codedWidth: imgg.width, codedHeight: imgg.height, timestamp: ts, duration: Math.round(usPerFrame) });
+          } catch (e) {
+            vf = null;
+          }
+          if (!vf) {
+            sinkCtx.putImageData(imgg, 0, 0);
+            vf = new VideoFrame(sink, { timestamp: ts, duration: Math.round(usPerFrame) });
+          }
           enc.encode(vf, { keyFrame: g % gop === 0 });
           vf.close();
           while (enc.encodeQueueSize > 4 && !encErr) await new Promise(function (r) { setTimeout(r, 5); });
